@@ -1,0 +1,62 @@
+"""Data invariants and adversarial checks for chronology and query independence."""
+from pathlib import Path
+import unittest
+
+from evaluate import FOLDS
+from make_vectors import CUTOFF, Data, FINAL, fit_vectors, unit
+import numpy as np
+import pandas as pd
+
+
+class Dates(unittest.TestCase):
+    def setUp(self):
+        self.data = Data()
+
+    def test_source_keys_and_cutoffs(self):
+        d = self.data
+        self.assertTrue((d.f.filing_date > d.f.quarter_end).all())
+        joined = d.h.merge(d.f, on=["manager_id","quarter_end","filing_date"], validate="many_to_one")
+        self.assertEqual(len(joined),len(d.h))
+        self.assertTrue((d.h.quarter_end <= "2025-12-31").all())
+        self.assertFalse(d.h.stock_id.isin(d.ids[d.listed > CUTOFF]).any())
+        self.assertTrue((d.f.filing_date <= CUTOFF).all())
+        self.assertEqual(len(d.external),len(d.ids))
+        self.assertLess(Path("external.parquet").stat().st_size,100_000_000)
+        if not d.covers.empty:
+            c = d.covers.merge(d.f, on=["manager_id","quarter_end"], validate="many_to_one")
+            self.assertEqual(len(c),len(d.covers))
+            self.assertTrue((c.publication_date == c.filing_date).all())
+            self.assertTrue((c.quarter_end <= "2025-09-30").all())
+            self.assertTrue(c.source.str.endswith("/primary_doc.xml").all())
+            self.assertFalse(c.duplicated(["manager_id","quarter_end"]).any())
+
+    def test_later_filings_and_out_of_window_text_cannot_change_scores(self):
+        d = self.data
+        fold = FOLDS[0]
+        def scores():
+            a,b = fit_vectors(d, fold.date, FINAL, fold.end)
+            return unit(a) @ unit(b).T
+        expected = scores()
+        d.h = d.h[d.h.filing_date <= fold.date]
+        d.f = d.f[d.f.filing_date <= fold.date]
+        late = d.companies.listing_date > fold.end
+        d.external.loc[late, ["text","sic","office"]] = "altered future data"
+        d.dec.loc[:, "total_value_usd_dec2025"] = 1
+        if not d.covers.empty:
+            d.covers = d.covers[d.covers.publication_date <= fold.date]
+        d.kernels.clear()
+        np.testing.assert_allclose(scores(),expected, atol=1e-14,rtol=0)
+
+    def test_query_independence(self):
+        d = self.data
+        a,b = fit_vectors(d,CUTOFF,FINAL)
+        j = d.ids[-1]
+        d.external.loc[j,["text","sic","office"]] = "unrelated test input"
+        d.kernels.clear()
+        c,e = fit_vectors(d,CUTOFF,FINAL)
+        np.testing.assert_allclose(a,c,rtol=0,atol=1e-13)
+        np.testing.assert_allclose(b[:-1],e[:-1],rtol=0,atol=1e-13)
+
+if __name__ == "__main__":
+    unittest.main()
+
