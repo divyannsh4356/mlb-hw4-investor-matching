@@ -1,0 +1,158 @@
+"""Second-round candidates. All fitted statistics use only the decision-date snapshot."""
+from dataclasses import dataclass, replace
+from pathlib import Path
+import numpy as np
+import pandas as pd
+from make_vectors import (Data, similarity, ownership, graph_scores, peer_affinity,
+                          tables, unit, standard)
+
+
+@dataclass(frozen=True)
+class Choice:
+    rank: int = 12
+    cold_rank: int = 12
+    popularity: float = .15
+    shape: float = 1.
+    past: float = .75
+    text: str = "original"
+    semantic_blend: bool = False
+    learned: bool = False
+    extra: str = ""
+    ridge: float = .5
+    signal: tuple = (.55,.25,.20)
+    flow: bool = False
+    shared_padding: bool = False
+
+
+BASE = Choice()
+CHOICES = {
+    "current":BASE, "shape_only":replace(BASE,past=0), "half_past":replace(BASE,past=.375),
+    "no_propensity":replace(BASE,shape=0,past=0), "past_only":replace(BASE,shape=0,past=.375),
+    "rank8":replace(BASE,rank=8),"rank10":replace(BASE,rank=10),
+    "cold8":replace(BASE,cold_rank=8), "cold8_foreign":replace(BASE,cold_rank=8,extra="foreign"),
+    "pop0":replace(BASE,popularity=0), "pop_half":replace(BASE,popularity=.075),
+    "one_pad":replace(BASE,shared_padding=True), "clean":replace(BASE,text="business"),
+    "learned":replace(BASE,text="business",learned=True),
+    "ridge_low":replace(BASE,ridge=.25),"ridge_high":replace(BASE,ridge=1.),
+    "presence":replace(BASE,signal=(.75,.25,0)), "history":replace(BASE,signal=(.35,.45,.20)),
+    "buy_flow":replace(BASE,flow=True),
+}
+for name in ("bge","e5","gte"):
+    CHOICES[name]=replace(BASE,text=name)
+    CHOICES[name+"_blend"]=replace(BASE,text=name,semantic_blend=True)
+for name in ("lead","foreign","exchange","state","offer"):
+    CHOICES[name]=replace(BASE,extra=name)
+
+
+def attach(data, folder=None):
+    # Each feature is derived from, and carries the date of, the original filing.
+    if folder is not None:
+        frame=pd.read_parquet(folder/"hw4_features.parquet").set_index("stock_id").reindex(data.ids)
+        assert frame.source.equals(data.external.source.reindex(data.ids))
+        assert frame.publication_date.equals(data.external.publication_date.reindex(data.ids))
+        for col in ("business","lead","exchange","offer_proxy"):
+            data.external[col]=frame[col].fillna("" if col!="offer_proxy" else 0)
+        for name in ("bge","e5","gte"):
+            if (folder/(name+".npy")).exists():
+                data.external[name]=list(np.load(folder/(name+".npy")))
+    return data
+
+
+def gated(data,cutoff,through):
+    f=data.external.reindex(data.ids).copy()
+    future=data.listed>cutoff
+    dates=f.publication_date.to_numpy(str)
+    visible=(data.listed<=through) & np.where(future,dates<data.listed,dates<=cutoff)
+    return f,visible
+
+
+def text_kernel(data,cutoff,fit,through,name):
+    if name=="original":
+        return similarity(data,cutoff,fit,"text",through)
+    key=(name,cutoff,through,fit.tobytes())
+    if key in data.kernels:return data.kernels[key]
+    f,visible=gated(data,cutoff,through)
+    if name=="business":
+        from copy import copy
+        clean=copy(data)
+        clean.external=data.external.assign(text=data.external.business)
+        clean.kernels={}
+        kernel=similarity(clean,cutoff,fit,"text",through)
+    else:
+        v=unit(np.stack(f[name].values))
+        v[~visible | (f.business.fillna("").str.len().to_numpy()<100)]=0
+        kernel=np.maximum(v[fit]@v.T,0)**3
+    data.kernels[key]=kernel
+    return kernel
+
+
+def learned_profile(kernel,fit,residual):
+    # Kernel ridge. Choose lambda by exact leave-one-training-issuer-out squared
+    # error, using the diagonal of the inverse. No IPO outcome enters the choice.
+    k=kernel[:,fit]
+    candidates=[]
+    for penalty in (.1,1.,10.):
+        inverse=np.linalg.inv(k+penalty*np.eye(len(k)))
+        alpha=inverse@residual.T
+        loo=alpha/np.diag(inverse)[:,None]
+        candidates.append((np.mean(loo**2),penalty,alpha))
+    return min(candidates,key=lambda x:x[0])[2].T@kernel
+
+
+def build(data,cutoff,method,through):
+    z=CHOICES[method]
+    held,value,hist=data.snapshot(cutoff)
+    fit=(data.listed<=cutoff)&held.any(0)
+    x=held[:,fit].astype(float)
+    residual=ownership(held,value,hist,fit,z.signal)
+    training=graph_scores(residual,z.ridge)
+    text=text_kernel(data,cutoff,fit,through,z.text)
+    sector=similarity(data,cutoff,fit,"industry",through)
+    if z.semantic_blend:
+        word=text_kernel(data,cutoff,fit,through,"business")
+        # Normalize peer mass independently for each query before mixing.
+        text=.5*text/np.maximum(text.sum(0),.01)+.5*word/np.maximum(word.sum(0),.01)
+    peers=data.listed[fit]!=""
+    affinity=peer_affinity(residual,x,peers,text,sector)
+    if z.learned:
+        affinity=learned_profile(.5*text+.5*sector/7,fit,residual)
+    if z.extra:
+        f,visible=gated(data,cutoff,through)
+        if z.extra=="foreign":
+            vals=np.where(f.form.str.startswith("F-")|f.text.str.contains("American depositary shares",case=False),"foreign","domestic")
+        elif z.extra=="offer":
+            amounts=pd.to_numeric(f.offer_proxy,errors="coerce").fillna(0).to_numpy()
+            vals=np.where(amounts>0,np.where(amounts>=1e8,"large","small"),"")
+        else:
+            vals=f[z.extra].fillna("").astype(str).str.casefold().to_numpy()
+        vals=np.where(visible,vals,"")
+        match=(vals[fit,None]==vals[None,:])&(vals[None,:]!="")
+        if z.extra=="lead":
+            groups=[set(v.split("|")) if v else set() for v in vals]
+            match=np.array([[bool(groups[i]&g) for g in groups] for i in np.flatnonzero(fit)])
+        # Require three different previous owned IPOs for a lead-bank comparison.
+        selected=peers if z.extra in ("lead","offer","exchange","foreign") else np.ones(len(x.T),bool)
+        w=match[selected].astype(float)
+        if w.size:
+            mass=w.sum(0)
+            adj=residual[:,selected]@w/(4+mass)
+            affinity+=np.where(mass>=3,adj,0)
+    profile,ipo,_=data.manager_profile(cutoff,value,hist)
+    popularity=z.popularity*np.log1p(held.sum(0))
+    if z.flow and len(hist)>1:
+        buys=np.zeros(len(fit))
+        exposure=np.zeros(len(fit))
+        for (old,_,f0),(new,_,f1) in zip(hist,hist[1:]):
+            eligible=(f0&f1)[:,None]&~old
+            exposure+=eligible.sum(0)
+            buys+=(eligible&new).sum(0)
+        popularity[fit]+=.3*np.log((buys[fit]+1)/(exposure[fit]+25))
+    a,b=tables(training,affinity,fit,z.rank,popularity,z.shape*profile+z.past*ipo,.35)
+    if z.cold_rank < z.rank:
+        b[~fit,z.cold_rank:z.rank]=0
+        b[~fit,-1]=np.sqrt(1-(b[~fit,:14]**2).sum(1))
+    if z.shared_padding:
+        b[:,-2]=b[:,-1]
+        b[:,-1]=0
+    return a,b
+

@@ -12,6 +12,30 @@ class Dates(unittest.TestCase):
     def setUp(self):
         self.data = Data()
 
+    def test_cold_issuer_coverage_and_scores(self):
+        d = self.data
+        listings = d.companies.status == "ipo_2026"
+        docs = d.external.reindex(d.ids).loc[listings]
+        self.assertEqual(len(docs),44)
+        self.assertTrue(docs.sic.str.fullmatch(r"\d{4}").all())
+        self.assertTrue((docs.text.str.split().str.len() >= 100).all())
+        if "business" in docs:
+            self.assertTrue((docs.business.str.len()>100).all())
+            from encode_filings import MODELS
+            for name,(_,revision) in MODELS.items():
+                self.assertTrue(docs[name+"_revision"].eq(revision).all())
+                self.assertTrue(np.isfinite(np.stack(docs[name])).all())
+        held,_,_ = d.snapshot(CUTOFF)
+        recent = (d.companies.status == "ipo_2025H2").to_numpy() & ~held.any(0)
+        self.assertGreater(recent.sum(),0)
+        a,b = fit_vectors(d,CUTOFF,FINAL)
+        cold = recent | listings.to_numpy()
+        self.assertTrue(np.isfinite(b[cold]).all())
+        self.assertTrue((np.linalg.norm(b[cold],axis=1)>0).all())
+        scores=unit(a) @ unit(b[cold]).T
+        self.assertTrue((np.ptp(scores,axis=0)>1e-10).all())
+        self.assertEqual(len(np.unique(b[recent],axis=0)),recent.sum())
+
     def test_source_keys_and_cutoffs(self):
         d = self.data
         self.assertTrue((d.f.filing_date > d.f.quarter_end).all())
