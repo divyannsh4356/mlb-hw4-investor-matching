@@ -12,17 +12,15 @@ import pandas as pd
 
 CUTOFF = "2026-03-02"
 ROOT = Path(__file__).resolve().parent
-FINAL = "profile_peers"
-# Fixed design choices; the experiment log records the alternatives actually tested.
-PROFILE_WEIGHTS = (.40, .35, -.55)
-MIN_PRIOR_BUYERS = 5
+FINAL = "final"  # the only method; evaluate.py passes a name for the research variants
+# Fixed design choices; experiments.md records the alternatives tested.
 PROFILE_CLIP = 3
 PORTFOLIO_SCALE = 100
 RARITY_FLOOR = .08
 RARITY_POWER = .35
 TEXT_POWER = 3
 PEER_SHRINKAGE = 4
-RADIUS = 100
+RADIUS = 10
 
 
 def unit(x):
@@ -73,43 +71,31 @@ class Data:
         start = pd.to_datetime(q.quarter_end) - pd.DateOffset(months=IPO_MONTHS)
         recent = (q.ipo_date <= q.quarter_end) & (pd.to_datetime(q.ipo_date) > start)
         n = q[recent].groupby("manager_id").cusip.nunique().reindex(self.managers).fillna(0).to_numpy(float)
-        return np.clip(standard(np.log1p(n)), -PROFILE_CLIP, PROFILE_CLIP)
+        seen = self.reported(cutoff)
+        z = np.zeros(len(n))
+        # Standardize among managers with a full report; a manager without one (no
+        # EDGAR filing list for its CIK) gets the average, 0, rather than "no IPOs".
+        z[seen] = np.clip(standard(np.log1p(n[seen])), -PROFILE_CLIP, PROFILE_CLIP)
+        return z
 
-    def other_holdings(self, cutoff):
+    def reported(self, cutoff):
+        """Managers with at least one full 13F report filed by the cutoff."""
+        rows = pd.concat([self.positions, self.ipo_positions])
+        return np.isin(self.managers, rows[rows.publication_date <= cutoff].manager_id.unique())
+
+    def other_holdings(self, cutoff, min_holders=None):
         """Centered presence matrix of securities outside the 197, from each manager's latest
         full 13F report filed by the cutoff; securities with fewer than OTHER_MIN holders dropped."""
         q = self.positions[self.positions.publication_date <= cutoff]
         q = q[q.quarter_end == q.groupby("manager_id").quarter_end.transform("max")]
         m = pd.crosstab(q.manager_id, q.cusip).clip(upper=1).reindex(self.managers).fillna(0)
-        m = m.loc[:, m.sum(axis=0) >= OTHER_MIN].to_numpy(float)
-        m = m/(RARITY_FLOOR+m.mean(0))**RARITY_POWER
-        m -= m.mean(0)
+        m = m.loc[:, m.sum(axis=0) >= (min_holders or OTHER_MIN)].to_numpy(float)
+        seen = self.reported(cutoff)
+        m = m/(RARITY_FLOOR+m[seen].mean(0))**RARITY_POWER
+        m -= m[seen].mean(0)
         m -= m.mean(1, keepdims=True)
+        m[~seen] = 0.  # no full report: no information about other holdings
         return m
-
-    def manager_profile(self, cutoff, value, hist):
-        if cutoff == CUTOFF:
-            positions = self.dec.total_positions_dec2025.to_numpy()
-            dollars = self.dec.total_value_usd_dec2025.to_numpy()
-        else:
-            current = self.covers[self.covers.publication_date <= cutoff]
-            current = current.sort_values(["quarter_end","publication_date"]).drop_duplicates("manager_id", keep="last")
-            current = current.set_index("manager_id").reindex(self.managers)
-            positions = current.positions.to_numpy(float)
-            dollars = current.dollars.to_numpy(float)
-        def zlog(x):
-            x = np.asarray(x, dtype=float)
-            x = np.where(np.isfinite(x) & (x > 0), x, np.nan)
-            return np.clip(standard(np.log(np.where(np.isnan(x), np.nanmedian(x), x))), -PROFILE_CLIP, PROFILE_CLIP)
-        core_value = value[:,self.listed == ""].sum(1)
-        fraction = np.minimum(core_value/np.maximum(dollars,1), 1)
-        size = zlog(dollars)
-        count_weight, size_weight, fraction_weight = PROFILE_WEIGHTS
-        profile = count_weight*zlog(positions) + size_weight*size + fraction_weight*zlog(fraction)
-        past_ipo = (self.listed != "") & (self.listed <= cutoff)
-        past = sum(h[:,past_ipo].sum(1) for h,_,_ in hist)
-        ipo = np.clip(standard(np.log1p(past)), -PROFILE_CLIP, PROFILE_CLIP) if (past > 0).sum() >= MIN_PRIOR_BUYERS else np.zeros(len(value))
-        return profile, ipo, size
 
     def matrices(self, q, cutoff):
         f = self.f[(self.f.quarter_end == q) & (self.f.filing_date <= cutoff)]
@@ -202,7 +188,6 @@ OTHER_WEIGHT = .5
 OTHER_MIN = 5
 FOREIGN_MIN_PEERS = 3
 POPULARITY = .15
-PAST_IPO = .75
 PROPENSITY = .35
 
 

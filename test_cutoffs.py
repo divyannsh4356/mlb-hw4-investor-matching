@@ -35,6 +35,7 @@ class Dates(unittest.TestCase):
         scores=unit(a) @ unit(b[cold]).T
         self.assertTrue((np.ptp(scores,axis=0)>1e-10).all())
         self.assertEqual(len(np.unique(b[recent],axis=0)),recent.sum())
+        self.assertEqual(len(np.unique(b[listings.to_numpy()],axis=0)),listings.sum())
 
     def test_source_keys_and_cutoffs(self):
         d = self.data
@@ -64,7 +65,7 @@ class Dates(unittest.TestCase):
         d.h = d.h[d.h.filing_date <= fold.date]
         d.f = d.f[d.f.filing_date <= fold.date]
         late = d.companies.listing_date > fold.end
-        d.external.loc[late, ["text","sic","office"]] = "altered future data"
+        d.external.loc[late, ["text","sic","office","form"]] = "altered future data"
         d.dec.loc[:, "total_value_usd_dec2025"] = 1
         if not d.covers.empty:
             d.covers = d.covers[d.covers.publication_date <= fold.date]
@@ -75,7 +76,7 @@ class Dates(unittest.TestCase):
         d = self.data
         a,b = fit_vectors(d,CUTOFF,FINAL)
         j = d.ids[-1]
-        d.external.loc[j,["text","sic","office"]] = "unrelated test input"
+        d.external.loc[j,["text","sic","office","form"]] = "unrelated test input"
         d.kernels.clear()
         c,e = fit_vectors(d,CUTOFF,FINAL)
         np.testing.assert_allclose(a,c,rtol=0,atol=1e-13)
@@ -97,6 +98,16 @@ class Dates(unittest.TestCase):
         d.kernels.clear()
         np.testing.assert_allclose(scores(), expected, atol=1e-14, rtol=0)
         self.assertTrue((d.ipo_positions.ipo_date <= d.ipo_positions.quarter_end).any())
+
+
+    def test_manager_without_full_report_gets_average_ipo_appetite(self):
+        d = self.data
+        missing = ~d.reported(CUTOFF)
+        self.assertTrue(missing.any())
+        history = d.ipo_history(CUTOFF)
+        self.assertTrue((history[missing] == 0).all())
+        self.assertAlmostEqual(history[~missing].mean(), 0, places=6)
+        self.assertTrue((d.other_holdings(CUTOFF)[missing] == 0).all())
 
 
 if __name__ == "__main__":

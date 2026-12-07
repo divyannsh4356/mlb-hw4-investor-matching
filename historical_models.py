@@ -1,5 +1,6 @@
 """First-round experiment variants, including the committed reference model."""
-from make_vectors import similarity, factors, embed_with_slack, unit, standard
+from make_vectors import similarity, factors, embed_with_slack, unit, standard, CUTOFF, PROFILE_CLIP
+import pandas as pd
 import re
 import numpy as np
 
@@ -101,7 +102,7 @@ def fit_vectors(data, cutoff, method="profile_peers", through="2026-06-30"):
     a[:,13] = breadth
     b[~fit,13] = .35
     if method.startswith("profile"):
-        profile, ipo, size = data.manager_profile(cutoff, value, hist)
+        profile, ipo, size = manager_profile(data, cutoff, value, hist)
         a[:,13] = profile + (.75*ipo if method != "profile" else 0.)
         if method == "profile_deal":
             # A bounded offer-size proxy from the first share count on the cover.
@@ -116,3 +117,31 @@ def fit_vectors(data, cutoff, method="profile_peers", through="2026-06-30"):
     return embed_with_slack(a, b)
 
 
+PROFILE_WEIGHTS = (.40, .35, -.55)
+MIN_PRIOR_BUYERS = 5
+
+
+def manager_profile(self, cutoff, value, hist):
+    """Retired IPO-buyer profile (rounds 1-3); kept for reproducing the experiment log."""
+    if cutoff == CUTOFF:
+        positions = self.dec.total_positions_dec2025.to_numpy()
+        dollars = self.dec.total_value_usd_dec2025.to_numpy()
+    else:
+        current = self.covers[self.covers.publication_date <= cutoff]
+        current = current.sort_values(["quarter_end","publication_date"]).drop_duplicates("manager_id", keep="last")
+        current = current.set_index("manager_id").reindex(self.managers)
+        positions = current.positions.to_numpy(float)
+        dollars = current.dollars.to_numpy(float)
+    def zlog(x):
+        x = np.asarray(x, dtype=float)
+        x = np.where(np.isfinite(x) & (x > 0), x, np.nan)
+        return np.clip(standard(np.log(np.where(np.isnan(x), np.nanmedian(x), x))), -PROFILE_CLIP, PROFILE_CLIP)
+    core_value = value[:,self.listed == ""].sum(1)
+    fraction = np.minimum(core_value/np.maximum(dollars,1), 1)
+    size = zlog(dollars)
+    count_weight, size_weight, fraction_weight = PROFILE_WEIGHTS
+    profile = count_weight*zlog(positions) + size_weight*size + fraction_weight*zlog(fraction)
+    past_ipo = (self.listed != "") & (self.listed <= cutoff)
+    past = sum(h[:,past_ipo].sum(1) for h,_,_ in hist)
+    ipo = np.clip(standard(np.log1p(past)), -PROFILE_CLIP, PROFILE_CLIP) if (past > 0).sum() >= MIN_PRIOR_BUYERS else np.zeros(len(value))
+    return profile, ipo, size
