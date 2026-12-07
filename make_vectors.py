@@ -230,7 +230,10 @@ def fit_vectors(data, cutoff, method=FINAL, through="2026-06-30"):
     affinity = peer_affinity(residual,held[:,fit].astype(float),peers,text,sector)
     affinity += foreign_adjustment(data,cutoff,through,fit,peers,residual)
     profile,ipo,_ = data.manager_profile(cutoff,value,hist)
-    managers,stocks = tables(training,affinity,fit,RANK,POPULARITY*np.log1p(held.sum(0)),profile+PAST_IPO*ipo,PROPENSITY)
+    # Once earlier IPOs have enough owners, past IPO buying alone ranks likely buyers;
+    # adding the portfolio-shape profile lowered leave-one-IPO-out AUC (experiments.md).
+    propensity = PAST_IPO*ipo if ipo.any() else profile
+    managers,stocks = tables(training,affinity,fit,RANK,POPULARITY*np.log1p(held.sum(0)),propensity,PROPENSITY)
     # Stocks without owners keep only the leading COLD_RANK directions; their
     # peer-based estimates of the weaker directions were noisy in the backtests.
     stocks[~fit,COLD_RANK:RANK] = 0

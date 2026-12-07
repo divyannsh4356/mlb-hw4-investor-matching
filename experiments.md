@@ -246,3 +246,77 @@ The October origin partly reversed `cold8` alone (IPO AUC −.022, interval excl
 Rejected: kernel ridge (`learned`) lowered IPO AUC in every window; BGE and E5 lowered pooled IPO AUC; lead banks, exchange and offer size were inert in the primary windows; state lowered pooled scores; ridge and signal-weight changes gave no consistent gain.
 
 `make_vectors.py` reproduces `variants.build(..., "cold8_foreign")` exactly at every fold date and at the final cutoff. Final tables: average correlation of manager rankings across the 44 target IPOs is 0.956, and the issuer-specific share of score variance is 0.049.
+
+| Window | Option | IPO AUC | Pair accuracy | New-holding AUC |
+|---|---|---:|---:|---:|
+| September | gte | 0.6498 [-0.0368, -0.0192] | 0.6917 [-0.0307, +0.0259] | 0.6133 [+0.0000, +0.0000] |
+| September | gte_blend | 0.6623 [-0.0244, -0.0067] | 0.6876 [-0.0436, +0.0277] | 0.6133 [+0.0000, +0.0000] |
+| September | learned | 0.6437 [-0.0501, -0.0132] | 0.6799 [-0.0631, +0.0270] | 0.6133 [+0.0000, +0.0000] |
+| September | lead | 0.6776 [+0.0000, +0.0000] | 0.6938 [+0.0000, +0.0000] | 0.6133 [+0.0000, +0.0000] |
+| September | foreign | 0.6776 [+0.0000, +0.0000] | 0.6938 [+0.0000, +0.0000] | 0.6133 [+0.0000, +0.0000] |
+| September | exchange | 0.6776 [+0.0000, +0.0000] | 0.6938 [+0.0000, +0.0000] | 0.6133 [+0.0000, +0.0000] |
+| September | state | 0.6560 [-0.0536, +0.0049] | 0.6316 [-0.1369, +0.0107] | 0.6133 [+0.0000, +0.0000] |
+| September | offer | 0.6776 [+0.0000, +0.0000] | 0.6938 [+0.0000, +0.0000] | 0.6133 [+0.0000, +0.0000] |
+| September | ridge_low | 0.6776 [-0.0003, +0.0005] | 0.6944 [-0.0030, +0.0040] | 0.6109 [-0.0061, +0.0012] |
+| September | ridge_high | 0.6769 [-0.0017, +0.0001] | 0.6928 [-0.0053, +0.0025] | 0.6173 [-0.0012, +0.0099] |
+| September | presence | 0.6686 [-0.0156, -0.0024] | 0.6850 [-0.0382, +0.0204] | 0.6077 [-0.0240, +0.0138] |
+| September | history | 0.6776 [+0.0000, +0.0000] | 0.6938 [+0.0000, +0.0000] | 0.6133 [+0.0000, +0.0000] |
+| September | buy_flow | 0.6776 [+0.0000, +0.0000] | 0.6938 [+0.0000, +0.0000] | 0.6133 [+0.0000, +0.0000] |
+| December | gte | 0.6696 [-0.0291, -0.0149] | 0.6663 [-0.0729, +0.0715] | 0.6284 [+0.0000, +0.0000] |
+| December | gte_blend | 0.6760 [-0.0241, -0.0080] | 0.7040 [-0.0303, +0.1348] | 0.6284 [+0.0000, +0.0000] |
+| December | learned | 0.6507 [-0.0615, -0.0237] | 0.6272 [-0.1668, +0.0682] | 0.6284 [+0.0000, +0.0000] |
+| December | lead | 0.6924 [+0.0000, +0.0000] | 0.6716 [+0.0000, +0.0000] | 0.6284 [+0.0000, +0.0000] |
+| December | foreign | 0.6924 [+0.0000, +0.0000] | 0.6716 [+0.0000, +0.0000] | 0.6284 [+0.0000, +0.0000] |
+| December | exchange | 0.6924 [+0.0000, +0.0000] | 0.6716 [+0.0000, +0.0000] | 0.6284 [+0.0000, +0.0000] |
+| December | state | 0.6918 [-0.0264, +0.0364] | 0.7220 [-0.0556, +0.2045] | 0.6284 [+0.0000, +0.0000] |
+| December | offer | 0.6924 [+0.0000, +0.0000] | 0.6716 [+0.0000, +0.0000] | 0.6284 [+0.0000, +0.0000] |
+| December | ridge_low | 0.6923 [-0.0004, +0.0001] | 0.6843 [+0.0000, +0.0513] | 0.6274 [-0.0052, +0.0030] |
+| December | ridge_high | 0.6922 [-0.0010, +0.0004] | 0.6700 [-0.0079, +0.0000] | 0.6280 [-0.0046, +0.0040] |
+| December | presence | 0.6829 [-0.0229, -0.0003] | 0.7526 [+0.0182, +0.1762] | 0.6344 [-0.0156, +0.0273] |
+| December | history | 0.6942 [-0.0006, +0.0041] | 0.6748 [+0.0000, +0.0130] | 0.6278 [-0.0054, +0.0040] |
+| December | buy_flow | 0.6924 [+0.0000, +0.0000] | 0.6716 [+0.0000, +0.0000] | 0.6241 [-0.0285, +0.0194] |
+| Pooled | gte | 0.6428 [-0.0321, -0.0182] | 0.6943 [-0.0333, +0.0194] | — |
+| Pooled | gte_blend | 0.6527 [-0.0223, -0.0080] | 0.6947 [-0.0374, +0.0241] | — |
+| Pooled | learned | 0.6363 [-0.0443, -0.0154] | 0.6728 [-0.0670, +0.0075] | — |
+| Pooled | lead | 0.6677 [+0.0000, +0.0000] | 0.7007 [+0.0000, +0.0000] | — |
+| Pooled | foreign | 0.6677 [+0.0000, +0.0000] | 0.7007 [+0.0000, +0.0000] | — |
+| Pooled | exchange | 0.6677 [+0.0000, +0.0000] | 0.7007 [+0.0000, +0.0000] | — |
+| Pooled | state | 0.6541 [-0.0375, +0.0073] | 0.6614 [-0.1036, +0.0270] | — |
+| Pooled | offer | 0.6677 [+0.0000, +0.0000] | 0.7007 [+0.0000, +0.0000] | — |
+| Pooled | ridge_low | 0.6678 [-0.0005, +0.0010] | 0.7020 [-0.0011, +0.0039] | — |
+| Pooled | ridge_high | 0.6671 [-0.0014, -0.0000] | 0.6992 [-0.0053, +0.0014] | — |
+| Pooled | presence | 0.6575 [-0.0159, -0.0047] | 0.6810 [-0.0486, +0.0064] | — |
+| Pooled | history | 0.6677 [+0.0000, +0.0000] | 0.7007 [+0.0000, +0.0000] | — |
+| Pooled | buy_flow | 0.6677 [+0.0000, +0.0000] | 0.7007 [+0.0000, +0.0000] | — |
+| Late | gte | 0.8838 [-0.0262, -0.0032] | 0.7156 [-0.0556, +0.0476] | 0.6455 [+0.0000, +0.0000] |
+| Late | gte_blend | 0.8848 [-0.0221, -0.0025] | 0.7262 [-0.0556, +0.1111] | 0.6455 [+0.0000, +0.0000] |
+| Late | learned | 0.8159 [-0.1713, -0.0239] | 0.5542 [-0.5000, +0.1667] | 0.6455 [+0.0000, +0.0000] |
+| Late | lead | 0.9048 [+0.0015, +0.0147] | 0.7378 [-0.1667, +0.1250] | 0.6455 [+0.0000, +0.0000] |
+| Late | foreign | 0.9083 [+0.0037, +0.0212] | 0.7169 [+0.0000, +0.0000] | 0.6455 [+0.0000, +0.0000] |
+| Late | exchange | 0.9055 [+0.0037, +0.0133] | 0.7077 [-0.0556, +0.0000] | 0.6455 [+0.0000, +0.0000] |
+| Late | state | 0.9044 [-0.0034, +0.0254] | 0.7209 [+0.0000, +0.0238] | 0.6455 [+0.0000, +0.0000] |
+| Late | offer | 0.9052 [+0.0032, +0.0144] | 0.7169 [+0.0000, +0.0000] | 0.6455 [+0.0000, +0.0000] |
+| Late | ridge_low | 0.8965 [-0.0025, +0.0008] | 0.7169 [+0.0000, +0.0000] | 0.6435 [-0.0072, +0.0047] |
+| Late | ridge_high | 0.8970 [-0.0011, +0.0008] | 0.7169 [+0.0000, +0.0000] | 0.6483 [-0.0018, +0.0073] |
+| Late | presence | 0.8870 [-0.0213, -0.0037] | 0.6931 [-0.1667, +0.0238] | 0.6542 [-0.0093, +0.0268] |
+| Late | history | 0.8955 [-0.0059, +0.0019] | 0.7275 [-0.0476, +0.1111] | 0.6449 [-0.0099, +0.0090] |
+| Late | buy_flow | 0.8971 [+0.0000, +0.0000] | 0.7169 [+0.0000, +0.0000] | 0.6483 [-0.0245, +0.0305] |
+
+| Window | Option | IPO AUC | Pair accuracy | New-holding AUC |
+|---|---|---:|---:|---:|
+| September | gte | 0.6498 [-0.0368, -0.0192] | 0.6917 [-0.0307, +0.0259] | 0.6133 [+0.0000, +0.0000] |
+| September | gte_blend | 0.6623 [-0.0244, -0.0067] | 0.6876 [-0.0436, +0.0277] | 0.6133 [+0.0000, +0.0000] |
+| December | gte | 0.6696 [-0.0291, -0.0149] | 0.6663 [-0.0729, +0.0715] | 0.6284 [+0.0000, +0.0000] |
+| December | gte_blend | 0.6760 [-0.0241, -0.0080] | 0.7040 [-0.0303, +0.1348] | 0.6284 [+0.0000, +0.0000] |
+| Pooled | gte | 0.6428 [-0.0321, -0.0182] | 0.6943 [-0.0333, +0.0194] | — |
+| Pooled | gte_blend | 0.6527 [-0.0223, -0.0080] | 0.6947 [-0.0374, +0.0241] | — |
+| Late | gte | 0.8838 [-0.0262, -0.0032] | 0.7156 [-0.0556, +0.0476] | 0.6455 [+0.0000, +0.0000] |
+| Late | gte_blend | 0.8848 [-0.0221, -0.0025] | 0.7262 [-0.0556, +0.1111] | 0.6455 [+0.0000, +0.0000] |
+
+## Third round: supplied data only
+
+The managers' full 13F portfolios were downloaded for research but are not used, pending confirmation that holdings outside the supplied file are allowed.
+
+- IPO-buyer rule. Only the late window has earlier IPO ownership chronologically, so a leave-one-IPO-out check used the June 30 fit: each of the 22 IPOs was scored with past IPO buying measured from Sep and Dec ownership of the other 2025 IPOs. Current mix (profile + 0.75 past) 0.859; past alone 0.903 (19 of 22 IPOs better, paired 95% interval +0.028 to +0.063); profile weights 0.1 and 0.25 fell between. Variants: distinct-IPO count 0.902, a binary indicator 0.862. The late window agreed: 0.919 vs 0.899. Adopted as `cf_prop`: the profile is used only when no earlier IPO ownership is available, so every primary, pooled and October result is unchanged. The leave-one-out check uses later IPOs to predict earlier ones; it measures stability of IPO appetite, not strict chronology.
+- Re-entry. In December, candidates the manager had reported earlier but not in the base report became new holdings at 26.5%, against 4.8% for other candidates. Fitting the twelve directions to training + w·std·previous gave new-holdings AUC gains at w=2 of +0.010 (Dec), +0.011 (late), +0.012 (October, interval excluding zero), but IPO matching fell by 0.036 in December and 0.043 in October. Keeping the basis fixed and re-projecting only stocks with owners kept the IPO tests unchanged but gained only +0.002 to +0.004. Not adopted.
+- Peer weighting. A 3×3 grid of text weight (0.3, 0.5, 0.7) and text power (2, 3, 5) over September, December, pooled and October: the current 0.5 and 3 had mean IPO AUC 0.698 and pair accuracy 0.751; every alternative was within 0.006 or lower. Unchanged.

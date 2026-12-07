@@ -22,6 +22,9 @@ class Choice:
     signal: tuple = (.55,.25,.20)
     flow: bool = False
     shared_padding: bool = False
+    rebuy: float = 0.
+    warm_only: bool = False
+    final_propensity: bool = False
 
 
 BASE = Choice()
@@ -30,6 +33,10 @@ CHOICES = {
     "no_propensity":replace(BASE,shape=0,past=0), "past_only":replace(BASE,shape=0,past=.375),
     "rank8":replace(BASE,rank=8),"rank10":replace(BASE,rank=10),
     "cold8":replace(BASE,cold_rank=8), "cold8_foreign":replace(BASE,cold_rank=8,extra="foreign"),
+    "cf_prop":replace(BASE,cold_rank=8,extra="foreign",final_propensity=True),
+    **{f"cf_warm{r}":replace(BASE,cold_rank=8,extra="foreign",final_propensity=True,rebuy=r,warm_only=True) for r in (1,2,4,8,16)},
+    **{f"cf_rebuy{r}":replace(BASE,cold_rank=8,extra="foreign",final_propensity=True,rebuy=r) for r in (.5,1,2,4,8)},
+    **{f"cf_s{s}_p{p}":replace(BASE,cold_rank=8,extra="foreign",shape=s,past=p) for s in (0,.5,1) for p in (.75,1.5,3,6)},
     "pop0":replace(BASE,popularity=0), "pop_half":replace(BASE,popularity=.075),
     "one_pad":replace(BASE,shared_padding=True), "clean":replace(BASE,text="business"),
     "learned":replace(BASE,text="business",learned=True),
@@ -106,6 +113,13 @@ def build(data,cutoff,method,through):
     x=held[:,fit].astype(float)
     residual=ownership(held,value,hist,fit,z.signal)
     training=graph_scores(residual,z.ridge)
+    if z.rebuy:
+        # Previously reported but not held in the latest report: a manager-specific re-entry signal.
+        ever=sum(h for h,_,_ in hist)[:,fit]>0
+        prev=(ever&~held[:,fit]).astype(float)
+        boosted=training+z.rebuy*training.std()*prev
+        if not z.warm_only:
+            training=boosted
     text=text_kernel(data,cutoff,fit,through,z.text)
     sector=similarity(data,cutoff,fit,"industry",through)
     if z.semantic_blend:
@@ -147,7 +161,14 @@ def build(data,cutoff,method,through):
             exposure+=eligible.sum(0)
             buys+=(eligible&new).sum(0)
         popularity[fit]+=.3*np.log((buys[fit]+1)/(exposure[fit]+25))
-    a,b=tables(training,affinity,fit,z.rank,popularity,z.shape*profile+z.past*ipo,.35)
+    propensity=z.past*ipo if (z.final_propensity and ipo.any()) else z.shape*profile+z.past*ipo
+    a,b=tables(training,affinity,fit,z.rank,popularity,propensity,.35)
+    if z.rebuy and z.warm_only:
+        # Keep the basis (and every IPO vector); re-project only stocks with owners.
+        from make_vectors import factors
+        u,sv,_=factors(training,z.rank)
+        b[fit,:z.rank]=(boosted.T@u)/np.sqrt(np.maximum(sv,1e-9))/100
+        b[fit,-1]=np.sqrt(np.maximum(0,1-(b[fit,:14]**2).sum(1)))
     if z.cold_rank < z.rank:
         b[~fit,z.cold_rank:z.rank]=0
         b[~fit,-1]=np.sqrt(1-(b[~fit,:14]**2).sum(1))
