@@ -81,6 +81,24 @@ class Dates(unittest.TestCase):
         np.testing.assert_allclose(a,c,rtol=0,atol=1e-13)
         np.testing.assert_allclose(b[:-1],e[:-1],rtol=0,atol=1e-13)
 
+    def test_full_13f_reports_after_decision_date_are_ignored(self):
+        d = self.data
+        fold = FOLDS[0]
+        def scores():
+            a,b = fit_vectors(d, fold.date, FINAL, fold.end)
+            return unit(a) @ unit(b).T
+        expected = scores()
+        for name in ("positions", "ipo_positions"):
+            frame = getattr(d, name)
+            late = frame.publication_date > fold.date
+            self.assertTrue(late.any())
+            frame.loc[late, "cusip"] = "ALTERED"
+            frame.loc[late, "manager_id"] = d.managers[0]
+        d.kernels.clear()
+        np.testing.assert_allclose(scores(), expected, atol=1e-14, rtol=0)
+        self.assertTrue((d.ipo_positions.ipo_date <= d.ipo_positions.quarter_end).any())
+
+
 if __name__ == "__main__":
     unittest.main()
 

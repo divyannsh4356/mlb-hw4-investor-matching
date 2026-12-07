@@ -24,6 +24,9 @@ class Choice:
     shared_padding: bool = False
     rebuy: float = 0.
     warm_only: bool = False
+    history: float = 0.
+    augment: float = 0.
+    aug_min: int = 5
     final_propensity: bool = False
 
 
@@ -34,6 +37,8 @@ CHOICES = {
     "rank8":replace(BASE,rank=8),"rank10":replace(BASE,rank=10),
     "cold8":replace(BASE,cold_rank=8), "cold8_foreign":replace(BASE,cold_rank=8,extra="foreign"),
     "cf_prop":replace(BASE,cold_rank=8,extra="foreign",final_propensity=True),
+    **{f"hist{h}":replace(BASE,cold_rank=8,extra="foreign",history=h) for h in (.5,.75,1.5,3,6)},
+    **{f"aug{w}":replace(BASE,cold_rank=8,extra="foreign",history=.75,augment=w) for w in (.25,.5,1,2)},
     **{f"cf_warm{r}":replace(BASE,cold_rank=8,extra="foreign",final_propensity=True,rebuy=r,warm_only=True) for r in (1,2,4,8,16)},
     **{f"cf_rebuy{r}":replace(BASE,cold_rank=8,extra="foreign",final_propensity=True,rebuy=r) for r in (.5,1,2,4,8)},
     **{f"cf_s{s}_p{p}":replace(BASE,cold_rank=8,extra="foreign",shape=s,past=p) for s in (0,.5,1) for p in (.75,1.5,3,6)},
@@ -63,6 +68,37 @@ def attach(data, folder=None):
             if (folder/(name+".npy")).exists():
                 data.external[name]=list(np.load(folder/(name+".npy")))
     return data
+
+
+PORTFOLIOS=Path("C:/Users/ASUS/AppData/Local/Temp/hw4_portfolios")
+IPO_CUSIPS=Path("C:/Users/ASUS/AppData/Local/Temp/claude/s/203033131335/scratchpad/ipo_cusips.csv")
+
+
+def ipo_history(data,cutoff,months=24):
+    # Distinct recent-IPO securities in each manager's full 13F reports filed by the cutoff.
+    if not hasattr(data,"portfolio"):
+        p=pd.read_parquet(PORTFOLIOS/"portfolios.parquet",columns=["manager_id","quarter_end","filing_date","cusip"])
+        p["ipo_date"]=p.cusip.map(pd.read_csv(IPO_CUSIPS).groupby("cusip").date.min())
+        data.portfolio=p[p.ipo_date.notna()]
+    q=data.portfolio[data.portfolio.filing_date<=cutoff]
+    recent=(q.ipo_date<=q.quarter_end)&(pd.to_datetime(q.ipo_date)>pd.to_datetime(q.quarter_end)-pd.DateOffset(months=months))
+    n=q[recent].groupby("manager_id").cusip.nunique().reindex(data.managers).fillna(0).to_numpy(float)
+    return np.clip(standard(np.log1p(n)),-3,3)
+
+
+def full_matrix(data,cutoff,min_holders):
+    # Latest full 13F report per manager filed by the cutoff; securities outside the 197.
+    if not hasattr(data,"full"):
+        p=pd.read_parquet(PORTFOLIOS/"portfolios.parquet",columns=["manager_id","quarter_end","filing_date","cusip","title"])
+        known=set(pd.read_csv("C:/Users/ASUS/AppData/Local/Temp/claude/s/203033131335/scratchpad/universe_cusips.csv").cusip)
+        data.full=p[~p.cusip.isin(known)]
+    q=data.full[data.full.filing_date<=cutoff]
+    q=q[q.quarter_end==q.groupby("manager_id").quarter_end.transform("max")]
+    m=pd.crosstab(q.manager_id,q.cusip).clip(upper=1).reindex(data.managers).fillna(0)
+    m=m.loc[:,m.sum(0)>=min_holders].to_numpy(float)
+    m=m/(.08+m.mean(0))**.35
+    m-=m.mean(0); m-=m.mean(1,keepdims=True)
+    return m
 
 
 def gated(data,cutoff,through):
@@ -162,7 +198,20 @@ def build(data,cutoff,method,through):
             buys+=(eligible&new).sum(0)
         popularity[fit]+=.3*np.log((buys[fit]+1)/(exposure[fit]+25))
     propensity=z.past*ipo if (z.final_propensity and ipo.any()) else z.shape*profile+z.past*ipo
+    if z.history:
+        propensity=z.history*ipo_history(data,cutoff)
     a,b=tables(training,affinity,fit,z.rank,popularity,propensity,.35)
+    if z.augment:
+        from make_vectors import factors
+        extra=full_matrix(data,cutoff,z.aug_min)
+        extra*=z.augment*np.linalg.norm(training)/max(np.linalg.norm(extra),1e-9)
+        u,sv,_=factors(np.column_stack([training,extra]),z.rank)
+        sc=np.sqrt(np.maximum(sv,1e-9))
+        a[:,:z.rank]=u*sc/100
+        b[:,:z.rank]=(affinity.T@u)/sc/100
+        b[fit,:z.rank]=(training.T@u)/sc/100
+        a[:,-2]=np.sqrt(np.maximum(0,1-(a[:,:14]**2).sum(1)))
+        b[:,-1]=np.sqrt(np.maximum(0,1-(b[:,:14]**2).sum(1)))
     if z.rebuy and z.warm_only:
         # Keep the basis (and every IPO vector); re-project only stocks with owners.
         from make_vectors import factors

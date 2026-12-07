@@ -320,3 +320,21 @@ The managers' full 13F portfolios were downloaded for research but are not used,
 - IPO-buyer rule. Only the late window has earlier IPO ownership chronologically, so a leave-one-IPO-out check used the June 30 fit: each of the 22 IPOs was scored with past IPO buying measured from Sep and Dec ownership of the other 2025 IPOs. Current mix (profile + 0.75 past) 0.859; past alone 0.903 (19 of 22 IPOs better, paired 95% interval +0.028 to +0.063); profile weights 0.1 and 0.25 fell between. Variants: distinct-IPO count 0.902, a binary indicator 0.862. The late window agreed: 0.919 vs 0.899. Adopted as `cf_prop`: the profile is used only when no earlier IPO ownership is available, so every primary, pooled and October result is unchanged. The leave-one-out check uses later IPOs to predict earlier ones; it measures stability of IPO appetite, not strict chronology.
 - Re-entry. In December, candidates the manager had reported earlier but not in the base report became new holdings at 26.5%, against 4.8% for other candidates. Fitting the twelve directions to training + w·std·previous gave new-holdings AUC gains at w=2 of +0.010 (Dec), +0.011 (late), +0.012 (October, interval excluding zero), but IPO matching fell by 0.036 in December and 0.043 in October. Keeping the basis fixed and re-projecting only stocks with owners kept the IPO tests unchanged but gained only +0.002 to +0.004. Not adopted.
 - Peer weighting. A 3×3 grid of text weight (0.3, 0.5, 0.7) and text power (2, 3, 5) over September, December, pooled and October: the current 0.5 and 3 had mean IPO AUC 0.698 and pair accuracy 0.751; every alternative was within 0.006 or lower. Unchanged.
+
+## Fourth round: full 13F reports (external data, confirmed allowed)
+
+Data: each manager's complete 13F reports for 2024-12-31 to 2025-12-31 from EDGAR (199 managers; M195's CIK lists no filings), filtered to filing dates on or before 2026-03-02. Recent IPOs: 424B4 filers in 2023-2025 with no earlier 10-K, 10-Q, 20-F or 40-F, excluding SIC 6770; names matched to 13F issuer names by their first two distinctive words. Check: 31 of 33 supplied 2025 listings whose CUSIP was identifiable were recovered, with no false matches. `collect_portfolios.py --freeze` writes 2,335 IPO positions and 124,278 positions outside the 197 stocks into `external.parquet`.
+
+Manager features alone, mean IPO AUC (September 16 IPOs / December 6 / October 6), using only reports filed by each decision date: earlier portfolio profile .624/.642/.639; distinct recent-IPO securities across reports .883/.895/.894; recent IPOs in latest report .878/.877/.877; recent-IPO value share .831/.828/.826; position count .587/.527/.529; turnover .713/.710/.428.
+
+In the model (`hist` weights 0.5-6, then `aug` weights 0.25-2 on top of `hist0.75`), scores IPO AUC / pairs / new holdings:
+
+| Window | cf_prop | hist0.75 | aug0.5 (adopted) | aug2 |
+|---|---|---|---|---|
+| September | .688/.716/.613 | .902/.716/.613 | .901/.715/.619 | .896/.654/.633 |
+| December | .696/.810/.628 | .907/.810/.628 | .907/.796/.634 | .902/.746/.641 |
+| Pooled | .675/.723/— | .903/.723/— | .903/.727/— | .896/.668/— |
+| Late | .919/.692/.646 | .929/.692/.646 | .929/.673/.649 | .931/.656/.669 |
+| October | .735/.755/.642 | .902/.755/.644 | .911/.787/.651 | .913/.673/.662 |
+
+Adopted: IPO-buyer coordinate = 0.75 × standardized log distinct recent-IPO securities (24-month window); shared directions fitted to [fitted scores, 0.5-scaled other holdings]. The frozen builder differs from the research variant by at most 8e-4 because the freeze drops every CUSIP that matched a supplied holding; its scores are September .901/.715/.619, December .907/.796/.634, pooled .903/.726, late .929/.673/.649, October .912/.798/.651.

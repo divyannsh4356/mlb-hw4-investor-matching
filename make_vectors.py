@@ -45,7 +45,15 @@ class Data:
         self.f = f[f.filing_date <= CUTOFF]
         external = pd.read_parquet(root/"external.parquet")
         self.external = external[external.stock_id.notna()].set_index("stock_id").fillna("")
-        self.covers = external[external.stock_id.isna()].copy()
+        rest = external[external.stock_id.isna()]
+        # Manager rows: 13F cover totals, and full-13F positions in securities that listed
+        # through a first 424B4 prospectus (dated by the 13F filing date).
+        self.ipo_positions = rest[rest.table == "ipo_position"].copy()
+        self.positions = rest[rest.table == "position"].copy()
+        self.covers = rest[rest.cusip.isna()].copy()
+        for p in (self.ipo_positions, self.positions):
+            assert (p.publication_date <= CUTOFF).all() and (p.publication_date > p.quarter_end).all()
+            assert p.source.str.startswith("https://www.sec.gov/Archives/").all()
         self.dec = pd.read_csv(root/"data/manager_info.csv").set_index("manager_id").loc[self.managers]
         assert self.external.index.is_unique and self.external.index.isin(self.ids).all()
         for j, row in self.external.iterrows():
@@ -57,6 +65,27 @@ class Data:
             assert pd.Timestamp(row.publication_date).date().isoformat() == row.publication_date
         self.shape = (len(self.managers), len(self.ids))
         self.kernels = {}
+
+    def ipo_history(self, cutoff):
+        """Standardized log count of distinct securities each manager held within
+        IPO_MONTHS of their IPO, across its full 13F reports filed by the cutoff."""
+        q = self.ipo_positions[self.ipo_positions.publication_date <= cutoff]
+        start = pd.to_datetime(q.quarter_end) - pd.DateOffset(months=IPO_MONTHS)
+        recent = (q.ipo_date <= q.quarter_end) & (pd.to_datetime(q.ipo_date) > start)
+        n = q[recent].groupby("manager_id").cusip.nunique().reindex(self.managers).fillna(0).to_numpy(float)
+        return np.clip(standard(np.log1p(n)), -PROFILE_CLIP, PROFILE_CLIP)
+
+    def other_holdings(self, cutoff):
+        """Centered presence matrix of securities outside the 197, from each manager's latest
+        full 13F report filed by the cutoff; securities with fewer than OTHER_MIN holders dropped."""
+        q = self.positions[self.positions.publication_date <= cutoff]
+        q = q[q.quarter_end == q.groupby("manager_id").quarter_end.transform("max")]
+        m = pd.crosstab(q.manager_id, q.cusip).clip(upper=1).reindex(self.managers).fillna(0)
+        m = m.loc[:, m.sum(axis=0) >= OTHER_MIN].to_numpy(float)
+        m = m/(RARITY_FLOOR+m.mean(0))**RARITY_POWER
+        m -= m.mean(0)
+        m -= m.mean(1, keepdims=True)
+        return m
 
     def manager_profile(self, cutoff, value, hist):
         if cutoff == CUTOFF:
@@ -167,6 +196,10 @@ SIGNAL_WEIGHTS = (.55, .25, .20)
 RIDGE_MULTIPLIER = .5
 RANK = 12
 COLD_RANK = 8
+HISTORY = .75
+IPO_MONTHS = 24
+OTHER_WEIGHT = .5
+OTHER_MIN = 5
 FOREIGN_MIN_PEERS = 3
 POPULARITY = .15
 PAST_IPO = .75
@@ -205,8 +238,8 @@ def peer_affinity(residual, x, peers, text, industry):
     return affinity
 
 
-def tables(training, affinity, fit, rank, popularity, propensity, cold_weight):
-    u,s,_ = factors(training,rank)
+def tables(training, affinity, fit, rank, popularity, propensity, cold_weight, basis=None):
+    u,s,_ = factors(training if basis is None else basis,rank)
     scale = np.sqrt(np.maximum(s,1e-9))
     stock = (affinity.T @ u)/scale
     stock[fit] = (training.T @ u)/scale
@@ -229,11 +262,14 @@ def fit_vectors(data, cutoff, method=FINAL, through="2026-06-30"):
     peers = data.listed[fit]!=""
     affinity = peer_affinity(residual,held[:,fit].astype(float),peers,text,sector)
     affinity += foreign_adjustment(data,cutoff,through,fit,peers,residual)
-    profile,ipo,_ = data.manager_profile(cutoff,value,hist)
-    # Once earlier IPOs have enough owners, past IPO buying alone ranks likely buyers;
-    # adding the portfolio-shape profile lowered leave-one-IPO-out AUC (experiments.md).
-    propensity = PAST_IPO*ipo if ipo.any() else profile
-    managers,stocks = tables(training,affinity,fit,RANK,POPULARITY*np.log1p(held.sum(0)),propensity,PROPENSITY)
+    # IPO appetite: recent-IPO holdings across each manager's full 13F reports.
+    propensity = HISTORY*data.ipo_history(cutoff)
+    # The shared directions are fitted to the 197 stocks plus the rest of each portfolio,
+    # with the other holdings scaled to OTHER_WEIGHT of the supplied stocks' total norm.
+    other = data.other_holdings(cutoff)
+    other *= OTHER_WEIGHT*np.linalg.norm(training)/max(np.linalg.norm(other),1e-9)
+    managers,stocks = tables(training,affinity,fit,RANK,POPULARITY*np.log1p(held.sum(0)),propensity,PROPENSITY,
+                             basis=np.column_stack([training,other]))
     # Stocks without owners keep only the leading COLD_RANK directions; their
     # peer-based estimates of the weaker directions were noisy in the backtests.
     stocks[~fit,COLD_RANK:RANK] = 0
