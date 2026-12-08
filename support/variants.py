@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from historical_models import manager_profile
+from support.historical_models import manager_profile
 from make_vectors import RADIUS
 from make_vectors import (Data, similarity, ownership, graph_scores, peer_affinity,
                           tables, unit, standard)

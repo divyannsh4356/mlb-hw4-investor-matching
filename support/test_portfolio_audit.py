@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pandas as pd
 
-from collect_portfolios import CUTOFF, filing_hits, match_ipo_issuers, supplied_match_dates
+from support.collect_portfolios import CUTOFF, filing_hits, match_ipo_issuers, supplied_match_dates
 from make_vectors import Data
 
 

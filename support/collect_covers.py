@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 import xml.etree.ElementTree as ET
 
 import pandas as pd
-from collect_filings import BASE, CACHE, get
+from support.collect_filings import BASE, CACHE, get
 
 
 def collect(args):

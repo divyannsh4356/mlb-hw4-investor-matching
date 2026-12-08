@@ -2,8 +2,8 @@
 import argparse
 from pathlib import Path
 
-from compare_models import POOLED, interval
-from evaluate import EARLY_REPORTS, FOLDS, evaluate
+from support.compare_models import POOLED, interval
+from support.evaluate import EARLY_REPORTS, FOLDS, evaluate
 from make_vectors import Data, COLD_RANK, RADIUS, fit_vectors
 import numpy as np
 import pandas as pd

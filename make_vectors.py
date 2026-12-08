@@ -13,7 +13,7 @@ import pandas as pd
 CUTOFF = "2026-03-02"
 ROOT = Path(__file__).resolve().parent
 FINAL = "final"  # the only method; evaluate.py passes a name for the research variants
-# Fixed design choices; experiments.md records the alternatives tested.
+# Fixed design choices; support/experiments.md records the alternatives tested.
 PROFILE_CLIP = 3
 PORTFOLIO_SCALE = 100
 RARITY_FLOOR = .08
@@ -189,7 +189,7 @@ def embed_with_slack(left, right):
 
 
 # Numerical weights were fixed in the original design. Their sensitivity is
-# measured separately in experiments.md; none is fitted on future IPOs.
+# measured separately in support/experiments.md; none is fitted on future IPOs.
 SIGNAL_WEIGHTS = (.55, .25, .20)
 RIDGE_MULTIPLIER = .5
 RANK = 12

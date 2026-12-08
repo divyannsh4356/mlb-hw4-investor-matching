@@ -3,8 +3,8 @@ import argparse
 from collections import namedtuple
 
 from make_vectors import CUTOFF, FINAL, Data, fit_vectors as fit_submission, unit
-from historical_models import fit_vectors as fit_historical
-from metrics import listing_tests, new_holdings
+from support.historical_models import fit_vectors as fit_historical
+from support.metrics import listing_tests, new_holdings
 import numpy as np
 
 Fold = namedtuple("Fold", "name date base end start")

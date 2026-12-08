@@ -1,7 +1,7 @@
 import unittest
 
 import numpy as np
-from metrics import auc, listing_tests, new_holdings
+from support.metrics import auc, listing_tests, new_holdings
 
 
 class Metrics(unittest.TestCase):

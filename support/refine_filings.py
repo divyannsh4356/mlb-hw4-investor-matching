@@ -6,7 +6,7 @@ import re
 import unicodedata
 from lxml import html
 import pandas as pd
-from filing_features import BOILER, LEAD
+from support.filing_features import BOILER, LEAD
 
 
 def valid_name(s):

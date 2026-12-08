@@ -81,7 +81,7 @@ def parse(raw, ipo):
 
 def freeze(folder):
     """Join by issuer and verify provenance before freezing research features."""
-    from encode_filings import MODELS
+    from support.encode_filings import MODELS
     frame=pd.read_parquet(folder/"hw4_features.parquet")
     assert frame.stock_id.is_unique
     for name,(_,revision) in MODELS.items():

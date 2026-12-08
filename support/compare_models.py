@@ -1,8 +1,8 @@
 """Run paired comparisons and append the actual scores and intervals to a Markdown log."""
 import argparse
 from pathlib import Path
-from evaluate import FOLDS, EARLY_REPORTS, Fold, evaluate, means, bootstrap
-from variants import Data, attach, build
+from support.evaluate import FOLDS, EARLY_REPORTS, Fold, evaluate, means, bootstrap
+from support.variants import Data, attach, build
 import numpy as np
 
 POOLED=Fold("Pooled","2025-06-30","2025-03-31","2025-12-31","2025-07-01")
@@ -47,7 +47,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("methods",nargs="+")
     p.add_argument("--features",type=Path)
-    p.add_argument("--log",type=Path,default=Path("experiments.md"))
+    p.add_argument("--log",type=Path,default=Path(__file__).with_name("experiments.md"))
     p.add_argument("--confirm",action="store_true")
     a=p.parse_args()
     run(a.methods,[EARLY_REPORTS,JUNE] if a.confirm else [*FOLDS[:2],POOLED,FOLDS[2]],attach(Data(),a.features),a.log)

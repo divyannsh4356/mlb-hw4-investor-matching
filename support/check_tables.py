@@ -1,6 +1,6 @@
 """check_tables.py: format check for your two vector tables. It checks format only, not quality.
 
-Usage (from the folder that holds data/):  python check_tables.py stocks.csv managers.csv
+Usage (from the folder that holds data/):  python support/check_tables.py stocks.csv managers.csv
 Prints OK, or the first problems found. Needs numpy and pandas.
 """
 import os
@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if not os.path.isdir(os.path.join(HERE, "data")):
+    HERE = os.path.dirname(HERE)
 K = 16
 
 

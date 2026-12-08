@@ -2,7 +2,7 @@
 from pathlib import Path
 import unittest
 
-from evaluate import FOLDS
+from support.evaluate import FOLDS
 from make_vectors import CUTOFF, Data, FINAL, fit_vectors, unit
 import numpy as np
 import pandas as pd
@@ -21,7 +21,7 @@ class Dates(unittest.TestCase):
         self.assertTrue((docs.text.str.split().str.len() >= 100).all())
         if "business" in docs:
             self.assertTrue((docs.business.str.len()>100).all())
-            from encode_filings import MODELS
+            from support.encode_filings import MODELS
             for name,(_,revision) in MODELS.items():
                 self.assertTrue(docs[name+"_revision"].eq(revision).all())
                 self.assertTrue(np.isfinite(np.stack(docs[name])).all())
