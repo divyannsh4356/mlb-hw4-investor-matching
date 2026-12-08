@@ -201,6 +201,15 @@ OTHER_MIN = 5
 FOREIGN_MIN_PEERS = 3
 POPULARITY = .15
 PROPENSITY = .35
+SEMANTIC_BLEND = .35
+SEMANTIC_RIDGE = 25.
+SEMANTIC_RANK = 20
+E5_REVISION = "b322e09026e4ea05f42beadf4d661fb4e101d311"
+NEW_POSITION_BONUS = .25
+PREVIOUS_POSITION_WEIGHT = .45
+TRANSITION_RANK = 10
+TRANSITION_POWER = 1.35
+WARM_BLEND = .65
 
 
 def ownership(held, value, hist, fit, weights):
@@ -249,6 +258,92 @@ def tables(training, affinity, fit, rank, popularity, propensity, cold_weight, b
     return embed_with_slack(a,b)
 
 
+def semantic_content(data, cutoff, through, fit):
+    """Fit whitening and category columns on known issuers only."""
+    docs = data.external.reindex(data.ids)
+    when = docs.publication_date.to_numpy(str)
+    visible = (data.listed <= through) & np.where(data.listed > cutoff, when < data.listed, when <= cutoff)
+    good = docs.e5_usable.to_numpy(bool)
+    train = fit & visible & good
+    assert docs.e5_revision.eq(E5_REVISION).all()
+    x = np.stack(docs.e5_embedding).astype(float)
+    x -= x[train].mean(0)
+    x[~(visible & good)] = 0
+    _, s, vt = factors(x[train], SEMANTIC_RANK)
+    z = np.clip((x @ vt.T) * np.sqrt(train.sum()) / np.maximum(s, 1e-5), -4, 4)
+    prefix = np.array([k[:2] for k in docs.sic])
+    indicators = []
+    for labels in (docs.office.to_numpy(str), prefix):
+        cats = np.unique(labels[fit & visible & (labels != "")])
+        indicators.append(((labels[:,None] == cats) & visible[:,None]).astype(float))
+    return np.column_stack([z, *indicators, (data.listed != "") & visible, np.ones(len(fit))])
+
+
+def blend_cold_content(data, cutoff, through, fit, residual, managers, stocks):
+    """Blend fitted investor profiles into the shared space for ownerless stocks."""
+    z = semantic_content(data,cutoff,through,fit)
+    seen = z[fit]
+    penalty = np.eye(z.shape[1]) * SEMANTIC_RIDGE
+    penalty[-1,-1] = 0
+    beta = np.linalg.solve(seen.T @ seen + penalty, seen.T @ residual.T)
+    axes = managers[:,:RANK] * RADIUS
+    estimated = ((z @ beta)[~fit] @ axes) / np.maximum((axes**2).sum(0), 1e-10)
+    base = stocks[~fit,:RANK] * RADIUS
+    stocks[~fit,:RANK] = ((1-SEMANTIC_BLEND)*base + SEMANTIC_BLEND*estimated) / RADIUS
+
+
+def trading_history_signal(held, history, fit):
+    """Row-normalized current positions, arrivals and earlier positions."""
+    previous = np.zeros_like(held)
+    current = np.zeros_like(held)
+    seen = np.zeros(len(held), dtype=bool)
+    repeated = seen.copy()
+    ever = np.zeros_like(held)
+    for reported, _, filed in history:
+        continuing = filed & seen
+        previous[continuing] = current[continuing]
+        current[filed] = reported[filed]
+        repeated |= continuing
+        seen |= filed
+        ever |= reported
+    arrivals = current & ~previous & repeated[:, None]
+    departures = ever & ~current
+    positions = (held[:, fit].astype(float) + NEW_POSITION_BONUS * arrivals[:, fit]
+                 + PREVIOUS_POSITION_WEIGHT * departures[:, fit])
+    return positions / np.sqrt(np.maximum(positions.sum(axis=1, keepdims=True), 1))
+
+
+def blend_warm_holdings(held, history, fit, managers, stocks):
+    """Re-estimate known stocks in the same existing manager coordinates."""
+    x = trading_history_signal(held, history, fit)
+    u, singular, vt = factors(x, TRANSITION_RANK)
+    temporal = (u * singular ** TRANSITION_POWER) @ vt
+
+    manager_values = managers[:, :14] * RADIUS
+    warm = manager_values @ (stocks[fit, :14] * RADIUS).T
+    axes = manager_values[:, :RANK]
+
+    # Match the scale within known-stock popularity groups. No future buyer
+    # labels enter this adjustment.
+    counts = held[:, fit].sum(axis=0)
+    groups = np.array_split(np.argsort(counts, kind="stable"), 4)
+    def group_norm(values):
+        return np.sqrt(sum(((values[:, g] - values[:, g].mean(axis=1, keepdims=True)) ** 2).sum()
+                           for g in groups if len(g)))
+
+    temporal -= temporal.mean(axis=1, keepdims=True)
+    temporal *= group_norm(warm) / max(group_norm(temporal), 1e-9)
+    target = (1 - WARM_BLEND) * warm + WARM_BLEND * temporal
+    stock_bias = target.mean(axis=0)
+    shared = (target - stock_bias).T @ axes / np.maximum((axes ** 2).sum(axis=0), 1e-12)
+    stocks[fit, :RANK] = shared / RADIUS
+    stocks[fit, 12] = stock_bias / RADIUS
+    slack = 1 - (stocks[fit, :14] ** 2).sum(axis=1)
+    if (slack < 0).any():
+        raise ValueError("Warm blend exceeded the fixed embedding radius")
+    stocks[fit, -1] = np.sqrt(slack)
+
+
 def fit_vectors(data, cutoff, method=FINAL, through="2026-06-30"):
     held,value,hist = data.snapshot(cutoff)
     fit = (data.listed <= cutoff) & held.any(0)
@@ -267,10 +362,12 @@ def fit_vectors(data, cutoff, method=FINAL, through="2026-06-30"):
     other *= OTHER_WEIGHT*np.linalg.norm(training)/max(np.linalg.norm(other),1e-9)
     managers,stocks = tables(training,affinity,fit,RANK,POPULARITY*np.log1p(held.sum(0)),propensity,PROPENSITY,
                              basis=np.column_stack([training,other]))
-    # Stocks without owners keep only the leading COLD_RANK directions; their
-    # peer-based estimates of the weaker directions were noisy in the backtests.
+    # The peer estimates use eight directions. The fitted text profile can contribute
+    # along all twelve existing directions without adding a new scoring coordinate.
     stocks[~fit,COLD_RANK:RANK] = 0
+    blend_cold_content(data,cutoff,through,fit,residual,managers,stocks)
     stocks[~fit,-1] = np.sqrt(1-(stocks[~fit,:14]**2).sum(1))
+    blend_warm_holdings(held,hist,fit,managers,stocks)
     return managers,stocks
 
 
@@ -305,4 +402,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

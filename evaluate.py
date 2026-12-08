@@ -2,8 +2,8 @@
 import argparse
 from collections import namedtuple
 
-from make_vectors import CUTOFF, Data, unit
-from historical_models import fit_vectors
+from make_vectors import CUTOFF, FINAL, Data, fit_vectors as fit_submission, unit
+from historical_models import fit_vectors as fit_historical
 from metrics import listing_tests, new_holdings
 import numpy as np
 
@@ -18,7 +18,9 @@ EARLY_REPORTS = Fold("October", "2025-10-31", "2025-09-30", "2025-12-31", "2025-
 BASELINES = ["random", "popularity", "breadth", "industry"]
 
 
-def evaluate(data, fold, method, ties="id", builder=fit_vectors):
+def evaluate(data, fold, method, ties="id", builder=None):
+    if builder is None:
+        builder = fit_submission if method == FINAL else fit_historical
     managers, stocks = builder(data, fold.date, method, fold.end)
     scores = unit(managers) @ unit(stocks).T
     before, _, _ = data.matrices(fold.base, CUTOFF)
