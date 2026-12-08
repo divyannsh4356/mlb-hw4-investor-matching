@@ -109,6 +109,21 @@ class Dates(unittest.TestCase):
         self.assertAlmostEqual(history[~missing].mean(), 0, places=6)
         self.assertTrue((d.other_holdings(CUTOFF)[missing] == 0).all())
 
+    def test_exact_prospectus_provenance_and_no_target_issuers(self):
+        d = self.data
+        prior = d.ipo_positions
+        self.assertTrue(prior.ipo_accession.str.fullmatch(r"\d{10}-\d{2}-\d{6}").all())
+        self.assertTrue(prior.header_source.str.startswith("https://www.sec.gov/Archives/edgar/data/").all())
+        self.assertTrue(all(accession.replace("-", "") in url
+                            for accession,url in zip(prior.ipo_accession,prior.header_source)))
+        self.assertTrue((prior.ipo_date <= prior.quarter_end).all())
+        self.assertTrue((prior.ipo_match_date <= CUTOFF).all())
+        for fold in FOLDS:
+            held_out = d.companies[d.companies.listing_date.between(fold.start,fold.end)]
+            self.assertFalse(d.recent_ipo_positions(fold.date).ipo_cik.isin(held_out.sec_cik).any())
+        target = d.companies[d.companies.status == "ipo_2026"]
+        self.assertFalse(prior.ipo_cik.isin(target.sec_cik).any())
+
 
 if __name__ == "__main__":
     unittest.main()

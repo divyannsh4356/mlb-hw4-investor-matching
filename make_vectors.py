@@ -32,7 +32,7 @@ def standard(x):
 
 
 class Data:
-    def __init__(self, root=ROOT):
+    def __init__(self, root=ROOT, external_path=None):
         self.companies = pd.read_csv(root/"data/companies.csv", dtype=str).fillna("").set_index("stock_id").sort_index()
         self.managers = pd.read_csv(root/"data/manager_info.csv", usecols=["manager_id"]).manager_id.sort_values().to_numpy()
         self.ids = self.companies.index.to_numpy()
@@ -41,7 +41,7 @@ class Data:
         f = pd.read_csv(root/"data/filings.csv")
         self.h = h[h.filing_date <= CUTOFF]
         self.f = f[f.filing_date <= CUTOFF]
-        external = pd.read_parquet(root/"external.parquet")
+        external = pd.read_parquet(external_path or root/"external.parquet")
         self.external = external[external.stock_id.notna()].set_index("stock_id").fillna("")
         rest = external[external.stock_id.isna()]
         # Manager rows: 13F cover totals, and full-13F positions in securities that listed
@@ -50,8 +50,13 @@ class Data:
         self.positions = rest[rest.table == "position"].copy()
         self.covers = rest[rest.cusip.isna()].copy()
         for p in (self.ipo_positions, self.positions):
+            assert (p.quarter_end <= "2025-12-31").all()
             assert (p.publication_date <= CUTOFF).all() and (p.publication_date > p.quarter_end).all()
             assert p.source.str.startswith("https://www.sec.gov/Archives/").all()
+        if "ipo_match_date" in self.ipo_positions:
+            p = self.ipo_positions
+            assert ((p.ipo_date <= p.quarter_end) & (p.ipo_date <= p.ipo_match_date)
+                    & (p.ipo_match_date <= CUTOFF)).all()
         self.dec = pd.read_csv(root/"data/manager_info.csv").set_index("manager_id").loc[self.managers]
         assert self.external.index.is_unique and self.external.index.isin(self.ids).all()
         for j, row in self.external.iterrows():
@@ -67,16 +72,21 @@ class Data:
     def ipo_history(self, cutoff):
         """Standardized log count of distinct securities each manager held within
         IPO_MONTHS of their IPO, across its full 13F reports filed by the cutoff."""
-        q = self.ipo_positions[self.ipo_positions.publication_date <= cutoff]
-        start = pd.to_datetime(q.quarter_end) - pd.DateOffset(months=IPO_MONTHS)
-        recent = (q.ipo_date <= q.quarter_end) & (pd.to_datetime(q.ipo_date) > start)
-        n = q[recent].groupby("manager_id").cusip.nunique().reindex(self.managers).fillna(0).to_numpy(float)
+        q = self.recent_ipo_positions(cutoff)
+        n = q.groupby("manager_id").cusip.nunique().reindex(self.managers).fillna(0).to_numpy(float)
         seen = self.reported(cutoff)
         z = np.zeros(len(n))
         # Standardize among managers with a full report; a manager without one (no
         # EDGAR filing list for its CIK) gets the average, 0, rather than "no IPOs".
         z[seen] = np.clip(standard(np.log1p(n[seen])), -PROFILE_CLIP, PROFILE_CLIP)
         return z
+
+    def recent_ipo_positions(self, cutoff):
+        q = self.ipo_positions[self.ipo_positions.publication_date <= cutoff]
+        if "ipo_match_date" in q:
+            q = q[q.ipo_match_date <= cutoff]
+        start = pd.to_datetime(q.quarter_end) - pd.DateOffset(months=IPO_MONTHS)
+        return q[(q.ipo_date <= q.quarter_end) & (pd.to_datetime(q.ipo_date) > start)]
 
     def reported(self, cutoff):
         """Managers with at least one full 13F report filed by the cutoff."""
@@ -87,6 +97,8 @@ class Data:
         """Centered presence matrix of securities outside the 197, from each manager's latest
         full 13F report filed by the cutoff; securities with fewer than OTHER_MIN holders dropped."""
         q = self.positions[self.positions.publication_date <= cutoff]
+        if "supplied_match_date" in q:
+            q = q[q.supplied_match_date.isna() | (q.supplied_match_date > cutoff)]
         q = q[q.quarter_end == q.groupby("manager_id").quarter_end.transform("max")]
         m = pd.crosstab(q.manager_id, q.cusip).clip(upper=1).reindex(self.managers).fillna(0)
         m = m.loc[:, m.sum(axis=0) >= (min_holders or OTHER_MIN)].to_numpy(float)

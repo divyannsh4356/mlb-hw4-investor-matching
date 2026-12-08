@@ -349,3 +349,124 @@ Adopted: IPO-buyer coordinate = 0.75 × standardized log distinct recent-IPO sec
 - Code. The retired portfolio profile moved to `historical_models.py`; the research variants read the frozen positions from `external.parquet` and reproduce `make_vectors.py` exactly. New tests: the form field in the leakage and query-independence tests, distinct vectors for all 2026 listings, and neutral scores for managers without a full report.
 
 Final tables: September .9008/.7150/.6193; December .9065/.7955/.6338; pooled .9019/.7271; late .9289/.6729/.6489; October .9116/.7866/.6510. Across the 44 target IPOs, average correlation of manager scores 0.937; issuer-specific share of variance 0.073.
+
+## Sixth round: chronological provenance and Test 2
+
+The offline freeze now stores the date evidence for each CUSIP exclusion and each
+IPO identity match. The SEC collector uses server-side date limits. Exact 424B4
+accessions were backfilled from already cached, date-bounded index results.
+No new SEC requests were sent during this round. Full 13F inputs cover quarter-ends
+from December 2024 to December 2025 and the latest retained report became public
+February 27, 2026.
+
+An alias from a later 13F can first be used when that alias has been published.
+The audit found two bad name-only links during development. A stale McGraw-Hill
+alias on an older security looked like the newer McGraw Hill IPO. An unrelated
+Hong Kong exchange matched a pharmaceutical issuer via the first two words.
+Both were removed by checking for earlier ownership and requiring compatible
+normalized names. A fixed-seed spot-check of 18 distinct retained issuers found no
+obvious mismatch between their 13F names and dated prospectus-index names. The
+freeze contains 2,428 recent-IPO position rows and 143 distinct IPO issuers.
+No target 2026 CIK appears among those issuers.
+
+Against 8a1ceb4, the corrected data moved September, December and pooled IPO AUC
+by -0.0008, +0.0028 and -0.0009. Their paired 95% change intervals were
+[-0.0022, +0.0005], [+0.0012, +0.0046] and [-0.0020, +0.0002].
+Pair accuracy was unchanged to four decimals in both primary quarters and
+improved by 0.0002 in the pooled check. New-holdings moves were below 0.0002.
+
+Test 2 candidates estimate each manager's excess ownership of past IPOs over
+that manager's general IPO breadth. Peers get two extra units of weight for an
+exact SIC match on top of the two-digit match, with six units of shrinkage.
+The effect is projected onto the same leading eight directions and changes only
+stocks without owners. `sector_half` and `sector_full` add weights 0.5 and 1.
+`first_quarter` adds weight 0.5 and uses only holdings from an earlier IPO's
+actual first quarter-end. `sector_only` replaces the existing peer estimate.
+Cells give scores followed by paired 95% intervals for the change from the
+audited baseline. The intervals are pointwise and the later windows reuse some
+December IPOs.
+
+
+| Window | Method | IPO AUC | Pair accuracy | New-holding AUC |
+|---|---|---:|---:|---:|
+| September | baseline | 0.8999 [+0.0000, +0.0000] | 0.7150 [+0.0000, +0.0000] | 0.6193 [+0.0000, +0.0000] |
+| September | sector_half | 0.9004 [-0.0015, +0.0026] | 0.6962 [-0.0467, +0.0060] | 0.6193 [+0.0000, +0.0000] |
+| September | sector_full | 0.8987 [-0.0058, +0.0030] | 0.6707 [-0.0976, +0.0067] | 0.6193 [+0.0000, +0.0000] |
+| September | first_quarter | 0.8999 [-0.0016, +0.0015] | 0.7189 [-0.0104, +0.0245] | 0.6193 [+0.0000, +0.0000] |
+| September | sector_only | 0.8868 [-0.0249, -0.0035] | 0.5528 [-0.2369, -0.0825] | 0.6193 [+0.0000, +0.0000] |
+| December | baseline | 0.9093 [+0.0000, +0.0000] | 0.7955 [+0.0000, +0.0000] | 0.6338 [+0.0000, +0.0000] |
+| December | sector_half | 0.9088 [-0.0094, +0.0071] | 0.7659 [-0.1222, +0.0672] | 0.6338 [+0.0000, +0.0000] |
+| December | sector_full | 0.9059 [-0.0198, +0.0101] | 0.7308 [-0.1905, +0.0566] | 0.6338 [+0.0000, +0.0000] |
+| December | first_quarter | 0.9087 [-0.0109, +0.0081] | 0.8362 [-0.0385, +0.1212] | 0.6338 [+0.0000, +0.0000] |
+| December | sector_only | 0.9019 [-0.0194, +0.0039] | 0.6471 [-0.4222, +0.2037] | 0.6338 [+0.0000, +0.0000] |
+| Pooled | baseline | 0.9010 [+0.0000, +0.0000] | 0.7273 [+0.0000, +0.0000] | — |
+| Pooled | sector_half | 0.9011 [-0.0015, +0.0018] | 0.7079 [-0.0402, -0.0020] | — |
+| Pooled | sector_full | 0.8991 [-0.0057, +0.0018] | 0.6866 [-0.0788, -0.0067] | — |
+| Pooled | first_quarter | 0.9006 [-0.0021, +0.0011] | 0.7224 [-0.0200, +0.0084] | — |
+| Pooled | sector_only | 0.8893 [-0.0202, -0.0047] | 0.5518 [-0.2535, -0.1037] | — |
+
+| Window | Method | IPO AUC | Pair accuracy | New-holding AUC |
+|---|---|---:|---:|---:|
+| October | baseline | 0.9136 [+0.0000, +0.0000] | 0.7866 [+0.0000, +0.0000] | 0.6509 [+0.0000, +0.0000] |
+| October | first_quarter | 0.9143 [-0.0042, +0.0047] | 0.7650 [-0.1746, +0.0825] | 0.6511 [+0.0000, +0.0007] |
+| Late | baseline | 0.9297 [+0.0000, +0.0000] | 0.6729 [+0.0000, +0.0000] | 0.6489 [+0.0000, +0.0000] |
+| Late | first_quarter | 0.9264 [-0.0117, +0.0023] | 0.6987 [-0.0952, +0.2500] | 0.6489 [+0.0000, +0.0000] |
+
+No candidate improved pooled matching. First-quarter ownership gave the
+strongest December point estimate (+0.041), with a paired interval
+[-0.039, +0.121]. It declined on the pooled and October windows. The audited
+submission keeps the original peer method. Recent-IPO appetite alone scored
+0.883 for pooled investor ranking and 0.500 for matching.
+
+The pooled baseline scores 0.581 on the 17 pairs sharing a two-digit SIC and
+0.739 on the 213 pairs with different prefixes. The first-quarter variant moves
+those scores to 0.615 and 0.731. Same-industry pairs are a clearer weakness, but
+the small subgroup offers little evidence for adopting the variant.
+
+### Preliminary runs before the name checks were complete
+
+These runs used prototype matches and were replaced by the audited comparisons.
+They were used to diagnose the input processing, with no model adopted from them.
+
+| Window | Method | IPO AUC | Pair accuracy | New-holding AUC |
+|---|---|---:|---:|---:|
+| September | baseline | 0.9009 [+0.0000, +0.0000] | 0.7150 [+0.0000, +0.0000] | 0.6193 [+0.0000, +0.0000] |
+| September | sector_half | 0.9011 [-0.0017, +0.0020] | 0.6941 [-0.0491, +0.0041] | 0.6193 [+0.0000, +0.0000] |
+| September | sector_full | 0.8995 [-0.0059, +0.0028] | 0.6682 [-0.0974, +0.0024] | 0.6193 [+0.0000, +0.0000] |
+| September | first_quarter | 0.9007 [-0.0018, +0.0014] | 0.7186 [-0.0073, +0.0211] | 0.6193 [+0.0000, +0.0000] |
+| September | sector_only | 0.8862 [-0.0254, -0.0059] | 0.5442 [-0.2468, -0.0912] | 0.6193 [+0.0000, +0.0000] |
+| December | baseline | 0.9087 [+0.0000, +0.0000] | 0.7955 [+0.0000, +0.0000] | 0.6338 [+0.0000, +0.0000] |
+| December | sector_half | 0.9103 [-0.0041, +0.0072] | 0.7891 [-0.1222, +0.1030] | 0.6338 [+0.0000, +0.0000] |
+| December | sector_full | 0.9083 [-0.0113, +0.0106] | 0.7668 [-0.1889, +0.0949] | 0.6338 [+0.0000, +0.0000] |
+| December | first_quarter | 0.9096 [-0.0060, +0.0079] | 0.8603 [+0.0000, +0.1342] | 0.6338 [+0.0000, +0.0000] |
+| December | sector_only | 0.9046 [-0.0160, +0.0059] | 0.6856 [-0.4167, +0.2182] | 0.6338 [+0.0000, +0.0000] |
+| Pooled | baseline | 0.9021 [+0.0000, +0.0000] | 0.7273 [+0.0000, +0.0000] | — |
+| Pooled | sector_half | 0.9020 [-0.0015, +0.0014] | 0.7094 [-0.0396, +0.0003] | — |
+| Pooled | sector_full | 0.9006 [-0.0050, +0.0017] | 0.6874 [-0.0790, -0.0059] | — |
+| Pooled | first_quarter | 0.9018 [-0.0016, +0.0010] | 0.7258 [-0.0141, +0.0108] | — |
+| Pooled | sector_only | 0.8892 [-0.0209, -0.0060] | 0.5503 [-0.2548, -0.1021] | — |
+
+| Window | Method | IPO AUC | Pair accuracy | New-holding AUC |
+|---|---|---:|---:|---:|
+| September | baseline | 0.9009 [+0.0000, +0.0000] | 0.7150 [+0.0000, +0.0000] | 0.6193 [+0.0000, +0.0000] |
+| September | sector_half | 0.9011 [-0.0017, +0.0020] | 0.6941 [-0.0491, +0.0041] | 0.6193 [+0.0000, +0.0000] |
+| September | sector_full | 0.8995 [-0.0059, +0.0028] | 0.6682 [-0.0974, +0.0024] | 0.6193 [+0.0000, +0.0000] |
+| September | first_quarter | 0.9007 [-0.0018, +0.0014] | 0.7186 [-0.0073, +0.0211] | 0.6193 [+0.0000, +0.0000] |
+| September | sector_only | 0.8862 [-0.0254, -0.0059] | 0.5442 [-0.2468, -0.0912] | 0.6193 [+0.0000, +0.0000] |
+| December | baseline | 0.9087 [+0.0000, +0.0000] | 0.7955 [+0.0000, +0.0000] | 0.6338 [+0.0000, +0.0000] |
+| December | sector_half | 0.9103 [-0.0041, +0.0072] | 0.7891 [-0.1222, +0.1030] | 0.6338 [+0.0000, +0.0000] |
+| December | sector_full | 0.9083 [-0.0113, +0.0106] | 0.7668 [-0.1889, +0.0949] | 0.6338 [+0.0000, +0.0000] |
+| December | first_quarter | 0.9096 [-0.0060, +0.0079] | 0.8603 [+0.0000, +0.1342] | 0.6338 [+0.0000, +0.0000] |
+| December | sector_only | 0.9046 [-0.0160, +0.0059] | 0.6856 [-0.4167, +0.2182] | 0.6338 [+0.0000, +0.0000] |
+| Pooled | baseline | 0.9021 [+0.0000, +0.0000] | 0.7273 [+0.0000, +0.0000] | — |
+| Pooled | sector_half | 0.9020 [-0.0015, +0.0014] | 0.7094 [-0.0396, +0.0003] | — |
+| Pooled | sector_full | 0.9006 [-0.0050, +0.0017] | 0.6874 [-0.0790, -0.0059] | — |
+| Pooled | first_quarter | 0.9018 [-0.0016, +0.0010] | 0.7258 [-0.0141, +0.0108] | — |
+| Pooled | sector_only | 0.8892 [-0.0209, -0.0060] | 0.5503 [-0.2548, -0.1021] | — |
+
+| Window | Method | IPO AUC | Pair accuracy | New-holding AUC |
+|---|---|---:|---:|---:|
+| October | baseline | 0.9128 [+0.0000, +0.0000] | 0.7866 [+0.0000, +0.0000] | 0.6509 [+0.0000, +0.0000] |
+| October | first_quarter | 0.9143 [-0.0014, +0.0039] | 0.8033 [-0.0437, +0.0848] | 0.6511 [+0.0000, +0.0007] |
+| Late | baseline | 0.9295 [+0.0000, +0.0000] | 0.6729 [+0.0000, +0.0000] | 0.6489 [+0.0000, +0.0000] |
+| Late | first_quarter | 0.9263 [-0.0115, +0.0023] | 0.6987 [-0.0952, +0.2500] | 0.6489 [+0.0000, +0.0000] |
